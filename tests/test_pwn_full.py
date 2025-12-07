@@ -83,6 +83,28 @@ def test_wiretap_global_and_tube(tmp_path: pathlib.Path):
     assert tap_local.exists() and tap_local.stat().st_size > 0
 
 
+def test_debug_dump_goes_to_log_file(tmp_path: pathlib.Path):
+    print("[FULL] debug dump -> log file")
+    logf = tmp_path / "debug.log"
+    with context.local(log_level="debug", log_file=str(logf)):
+        code = (
+            "import sys\n"
+            "sys.stdout.write('A\\n')\n"
+            "sys.stdout.flush()\n"
+        )
+        io = process([sys.executable, "-u", "-c", code])
+        try:
+            ln = io.recvline(timeout=1.0)
+            assert ln == b"A\n"
+        finally:
+            io.close()
+    # Ensure hexdump/text dump lines were routed via _emit into the log file
+    data = logf.read_text(encoding="utf-8")
+    assert "Received" in data and "bytes:" in data
+    # In debug defaults, log_dump switches to hex, so an offset line should exist
+    assert "00000000" in data or repr(b"A\n") in data
+
+
 def test_process_pty_roundtrip():
     print("[FULL] process PTY echo")
     # Use a tiny Python REPL-like that echoes lines back; PTY may echo input

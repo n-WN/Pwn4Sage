@@ -287,12 +287,13 @@ def _debug_dump(label: str, data: bytes) -> None:
         return printable / max(1, len(b)) >= 0.8
 
     if mode == "text" or (mode == "auto" and mostly_printable(data_to_show) and len(data_to_show) <= 4096):
-        # Render as escaped Python literal lines, not hexdump
+        # Render as escaped Python literal lines, not hexdump; route through _emit
         for line in data_to_show.splitlines(keepends=True):
-            print("    " + repr(line))
+            _emit("    " + repr(line))
     else:
-        dump = _hexdump_block(data_to_show).replace("\n", "\n    ")
-        print("    " + dump)
+        # Emit hexdump block line-by-line via _emit so log_file captures it
+        for dump_line in _hexdump_block(data_to_show).splitlines():
+            _emit("    " + dump_line)
 
 
 def _log_send(data: bytes, *, in_interactive: bool = False) -> None:
