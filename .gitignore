@@ -5,3 +5,8 @@ __pycache__/
 .code/
 *.log
 tap.bin
+.venv/
+.uv/
+dist/
+build/
+*.egg-info/
