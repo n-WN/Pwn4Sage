@@ -19,6 +19,7 @@ import fcntl
 import termios
 import re
 import struct
+import tty
 
 
 __all__ = [
@@ -1067,6 +1068,11 @@ class process(Tube):
                 # set controlling TTY if available
                 try:
                     fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+                except Exception:
+                    pass
+                # prefer raw mode to avoid echo/control chars interfering
+                try:
+                    tty.setraw(slave_fd)
                 except Exception:
                     pass
 
