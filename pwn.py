@@ -1375,6 +1375,9 @@ class SSH:
         raw: bool = False,
         auth_none: bool = False,
         timeout: Optional[float] = None,
+        control_master: bool = True,
+        control_path: Optional[str] = None,
+        control_persist: int = 600,
         **_: Any,
     ) -> None:
         self.user = user
@@ -1386,6 +1389,8 @@ class SSH:
         self.ignore_config = ignore_config
         self.ssh_agent = ssh_agent
         self._closed = False
+        self.control_master = control_master
+        self.control_persist = control_persist
 
         if self.host is None:
             raise ValueError("host is required")
@@ -1409,6 +1414,17 @@ class SSH:
             "-o", "ServerAliveInterval=30",
             "-o", "ServerAliveCountMax=4",
         ]
+        # Fast follow-up commands via OpenSSH ControlMaster
+        if self.control_master:
+            # default control path
+            if control_path is None:
+                # Keep path short; %r/%h/%p expanded by ssh
+                control_path = os.path.expanduser("~/.ssh/cm-%r@%h:%p-p4s")
+            self._base += [
+                "-o", "ControlMaster=auto",
+                "-o", f"ControlPath={control_path}",
+                "-o", f"ControlPersist={int(self.control_persist)}",
+            ]
 
     # -- helpers -----------------------------------------------------
     def _argv(self, extra: Sequence[str]) -> list[str]:
