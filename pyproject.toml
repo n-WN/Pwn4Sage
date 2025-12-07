@@ -3,7 +3,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "Pwn4Sage"
+name = "pwn4sage"
 version = "0.1.0"
 description = "Simplified pwntools-like tubes for Sage environments (pure Python, single-file friendly)."
 readme = "README.md"
@@ -23,10 +23,7 @@ classifiers = [
 
 # Package layout: keep both a top-level shim and a real package module
 [tool.hatch.build]
-packages = [
-  "Pwn4Sage",
-  "./pwn.py",
-]
+packages = ["pwn4sage"]
 
 [tool.uv]
 dev-dependencies = [

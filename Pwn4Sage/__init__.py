@@ -1,7 +1,4 @@
-"""Pwn4Sage package
-
-Expose `pwn` module contents for convenience, mirroring `from Pwn4Sage.pwn import *`.
-"""
-
-from .pwn import *  # noqa: F401,F403
-
+from importlib import import_module as _import_module
+_pwn = _import_module('pwn')
+__all__ = getattr(_pwn, '__all__', [])
+globals().update({k: getattr(_pwn, k) for k in __all__})
