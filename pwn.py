@@ -1183,6 +1183,15 @@ class listen:
         _stage("[*]", f"Listening on {self.lhost}:{self.lport}")
 
     def wait_for_connection(self, timeout: Optional[float] = None) -> _SocketTube:
+        """Wait for a single incoming connection/datagram and return a tube.
+
+        Semantics match pwntools:
+        - TCP: accept() and return a connected tube.
+        - UDP: recvfrom() the first datagram, then connect() the listening socket
+               to that peer and transfer ownership to the returned tube. Any
+               initial bytes are unrecv()'d into the tube buffer. The listener
+               becomes single-client and should not be used for further accepts.
+        """
         if self._typ == socket.SOCK_STREAM:
             self._sock.settimeout(timeout)
             conn, addr = self._sock.accept()
@@ -1197,18 +1206,24 @@ class listen:
                 raise TimeoutError("No datagram received")
             if addr is None:
                 raise ConnectionError("No peer address for datagram")
-            import os
-            client_fd = os.dup(self._sock.fileno())
-            client_sock = socket.socket(self.family, self._typ, self._sock.proto, fileno=client_fd)
-            client_sock.connect(addr)
-            tube = _SocketTube(client_sock)
+            # In-place connect the listening socket to the first peer and
+            # transfer ownership to the returned tube (single-client semantics).
+            self._sock.connect(addr)
+            tube = _SocketTube(self._sock)
             if data:
                 tube.unrecv(data)
             _log("info", f"Accepted connection from {addr[0]}:{addr[1]}")
+            # Detach the socket from the listener to avoid double-closing.
+            self._sock = None  # type: ignore[assignment]
             return tube
 
     def close(self) -> None:
-        self._sock.close()
+        # If UDP ownership was transferred, _sock may be None.
+        try:
+            if self._sock is not None:  # type: ignore[truthy-bool]
+                self._sock.close()
+        except Exception:
+            pass
 
 
 class server:

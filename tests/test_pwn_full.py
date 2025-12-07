@@ -204,6 +204,43 @@ def test_listen_udp_roundtrip():
     lst.close()
 
 
+def test_listen_udp_single_client_semantics():
+    print("[FULL] listen UDP single-client semantics")
+    lst = listen("127.0.0.1", 0, typ="udp")
+
+    def server():
+        tube = lst.wait_for_connection(timeout=2.0)
+        try:
+            tube.recvline(timeout=1.0)
+            tube.sendline(b"ACK1")
+            # Send another line later; should still go to the first client only
+            time.sleep(0.1)
+            tube.sendline(b"ACK2")
+            # Keep tube open briefly so a second client can attempt traffic
+            time.sleep(0.2)
+        finally:
+            tube.close()
+
+    threading.Thread(target=server, daemon=True).start()
+
+    # First client should receive both ACKs
+    c1 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    c1.settimeout(1.0)
+    c1.sendto(b"HELLO\n", ("127.0.0.1", lst.lport))
+    got1, _ = c1.recvfrom(4096)
+    got2, _ = c1.recvfrom(4096)
+    assert got1 == b"ACK1\n" and got2 == b"ACK2\n"
+
+    # Second client should not receive anything, since the server socket
+    # is connected to c1's address and won't reply to others.
+    c2 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    c2.settimeout(0.3)
+    c2.sendto(b"HELLO2\n", ("127.0.0.1", lst.lport))
+    with pytest.raises(socket.timeout):
+        _ = c2.recvfrom(4096)
+    c1.close(); c2.close(); lst.close()
+
+
 def test_server_callback_and_next_connection():
     print("[FULL] server helper callback + next_connection")
 
