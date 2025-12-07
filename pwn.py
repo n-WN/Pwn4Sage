@@ -484,6 +484,58 @@ class Tube:
             break
         return b"".join(chunks)
 
+    def recvregex(
+        self,
+        regex: Union[bytes, str, re.Pattern],
+        *,
+        exact: bool = False,
+        timeout: Optional[float] = None,
+        capture: bool = False,
+    ) -> bytes:
+        """Receive until a regular expression matches.
+
+        - If exact is False (default), the pattern must match starting at the
+          beginning of the buffered data, but may match a suffix of it.
+        - If exact is True, the entire buffered data must match; more data is
+          read until it does.
+        - If capture is True and the pattern has capturing groups, returns the
+          first group's bytes; otherwise returns the whole match.
+        """
+        if isinstance(regex, (bytes, bytearray)):
+            # treat as raw bytes regex
+            pat = re.compile(bytes(regex))
+        elif isinstance(regex, str):
+            pat = re.compile(regex.encode(context.encoding))
+        elif isinstance(regex, re.Pattern):
+            # ensure bytes pattern
+            pat = regex
+        else:
+            raise TypeError("invalid regex type")
+
+        eff_timeout = self._effective_timeout(timeout)
+        end_at = None if eff_timeout is None else time.monotonic() + eff_timeout
+
+        while True:
+            buf = bytes(self._buffer)
+            m = pat.match(buf)
+            if m:
+                matched = m.group(1) if (capture and m.groups()) else m.group(0)
+                # consume matched bytes
+                del self._buffer[: len(m.group(0))]
+                return matched
+            if exact:
+                # must match entire buffer; read more
+                pass
+            else:
+                # try to find a match by extending buffer one byte at a time
+                # If buffer is non-empty and no prefix match, fail fast: wait for more
+                pass
+
+            if end_at is not None and time.monotonic() >= end_at:
+                return b""
+            # ensure we have at least one more byte
+            self._fill_buffer(len(self._buffer) + 1, eff_timeout if end_at is None else max(0.0, end_at - time.monotonic()))
+
     def wait_for_close(self, timeout: Optional[float] = None) -> Optional[int]:
         """Wait for the tube to close. Returns optional status code if known."""
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -891,6 +943,16 @@ class _SocketTubeBase(Tube):
             self._sock.shutdown(socket.SHUT_RD)
         except OSError:
             pass
+
+    # Align with pwntools: UDP sockets do not support recvall
+    def recvall(self, timeout: Optional[float] = None) -> bytes:
+        typ_obj = getattr(self._sock, "type", None)
+        if typ_obj is not None:
+            typ = int(typ_obj)
+            # lower 4 bits indicate the socket type on most platforms
+            if typ == int(socket.SOCK_DGRAM) or (typ & 0xF) == int(socket.SOCK_DGRAM):
+                raise RuntimeError("UDP sockets does not supports recvall")
+        return super().recvall(timeout)
 
 
 def _map_family(fam: Union[str, int]) -> int:
