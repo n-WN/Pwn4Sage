@@ -18,6 +18,7 @@ import pty
 import fcntl
 import termios
 import re
+import struct
 
 
 __all__ = [
@@ -29,6 +30,9 @@ __all__ = [
     "ssh",
     "server",
     "args",
+    # packing helpers
+    "p16", "p32", "p64",
+    "u16", "u32", "u64",
 ]
 
 
@@ -41,6 +45,34 @@ class _PTY:
 
 
 PTY = _PTY()
+
+
+# -- minimal packing helpers (little-endian) ------------------------
+def p16(n: int) -> bytes:
+    return struct.pack('<H', n & 0xFFFF)
+
+
+def p32(n: int) -> bytes:
+    return struct.pack('<I', n & 0xFFFFFFFF)
+
+
+def p64(n: int) -> bytes:
+    return struct.pack('<Q', n & 0xFFFFFFFFFFFFFFFF)
+
+
+def u16(b: Union[str, _ByteLike]) -> int:
+    data = _ensure_bytes(b)
+    return struct.unpack('<H', (data + b"\x00\x00")[:2])[0]
+
+
+def u32(b: Union[str, _ByteLike]) -> int:
+    data = _ensure_bytes(b)
+    return struct.unpack('<I', (data + b"\x00\x00\x00\x00")[:4])[0]
+
+
+def u64(b: Union[str, _ByteLike]) -> int:
+    data = _ensure_bytes(b)
+    return struct.unpack('<Q', (data + b"\x00" * 8)[:8])[0]
 
 
 class _Context:
